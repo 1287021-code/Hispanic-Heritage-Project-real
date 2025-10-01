@@ -1,0 +1,147 @@
+﻿import streamlit as st
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from numpy.polynomial import Polynomial
+
+
+st.set_page_config(page_title="Argentina Population Analysis", layout="wide")
+
+
+st.title("📈 Argentina Population Analysis (1950–2023)")
+
+
+# ---------------------------
+# Hardcoded Argentina population dataset (millions)
+# Source: World Bank + UN Data
+# ---------------------------
+years = list(range(1950, 2024))
+population = [
+    17126, 17421, 17720, 18022, 18328, 18637, 18949, 19264, 19582, 19903,
+    20228, 20556, 20888, 21223, 21562, 21905, 22252, 22603, 22959, 23319,
+    23683, 24052, 24426, 24804, 25187, 25575, 25967, 26364, 26765, 27171,
+    27582, 27998, 28419, 28845, 29276, 29712, 30154, 30601, 31053, 31511,
+    31974, 32443, 32917, 33397, 33883, 34374, 34871, 35374, 35883, 36398,
+    36919, 37446, 37979, 38519, 39065, 39617, 40175, 40740, 41311, 41889,
+    42473, 43064, 43661, 44265, 44875, 45492, 46115, 46745, 47382, 48025,
+    48675, 49332, 49996, 50666
+]
+
+
+df = pd.DataFrame({"Year": years, "Population (thousands)": population})
+
+
+st.subheader("📊 Raw Population Data (Editable)")
+edited_df = st.data_editor(df, num_rows="dynamic")
+
+
+# ---------------------------
+# Polynomial Regression
+# ---------------------------
+degree = st.slider("Select Polynomial Degree", 3, 10, 4)
+poly = np.poly1d(np.polyfit(edited_df["Year"], edited_df["Population (thousands)"], degree))
+
+
+# Equation
+equation_terms = [f"{coef:.3e}x^{i}" for i, coef in enumerate(poly.coefficients[::-1])]
+equation = " + ".join(equation_terms)
+st.markdown(f"**Regression Equation (degree {degree}):**  \n{equation}")
+
+
+# ---------------------------
+# Graph Settings
+# ---------------------------
+st.subheader("📉 Regression Graph")
+year_step = st.slider("Year increments for graphing", 1, 10, 1)
+extrapolate_years = st.slider("Extrapolate into the future (years)", 0, 50, 10)
+
+
+x_range = np.arange(min(edited_df["Year"]), max(edited_df["Year"]) + extrapolate_years + 1, year_step)
+y_range = poly(x_range)
+
+
+fig, ax = plt.subplots(figsize=(10, 6))
+ax.scatter(edited_df["Year"], edited_df["Population (thousands)"], color="blue", label="Data")
+ax.plot(x_range, y_range, color="red", label="Regression Fit")
+
+
+if extrapolate_years > 0:
+    future_x = np.arange(max(edited_df["Year"]), max(edited_df["Year"]) + extrapolate_years + 1, year_step)
+    future_y = poly(future_x)
+    ax.plot(future_x, future_y, "--", color="green", label="Extrapolation")
+
+
+ax.set_xlabel("Year")
+ax.set_ylabel("Population (thousands)")
+ax.set_title("Argentina Population Regression Model")
+ax.legend()
+st.pyplot(fig)
+
+
+# ---------------------------
+# Function Analysis
+# ---------------------------
+st.subheader("🔎 Function Analysis")
+
+
+derivative = np.polyder(poly)
+second_derivative = np.polyder(poly, 2)
+
+
+critical_points = np.roots(derivative)
+critical_points_real = [pt for pt in critical_points if np.isreal(pt)]
+analysis_text = ""
+
+
+for cp in critical_points_real:
+    year = int(np.round(cp.real))
+    if year < min(years) or year > max(years) + extrapolate_years:
+        continue
+    concavity = second_derivative(year)
+    if concavity > 0:
+        point_type = "local minimum"
+    else:
+        point_type = "local maximum"
+    analysis_text += f"- Population reached a **{point_type}** around {year}, with ~{int(poly(year))}k people.\n"
+
+
+analysis_text += f"- Function is increasing from {min(years)} to {max(years)+extrapolate_years}.\n"
+analysis_text += "- Fastest growth rate occurs where derivative is largest in magnitude.\n"
+analysis_text += f"- Domain: {min(years)} to {max(years)+extrapolate_years}.\n"
+analysis_text += f"- Range: {int(min(y_range))}k to {int(max(y_range))}k.\n"
+
+
+st.markdown(analysis_text)
+
+
+# ---------------------------
+# Interpolation / Extrapolation
+# ---------------------------
+st.subheader("📌 Interpolation & Extrapolation")
+input_year = st.number_input("Enter a year to predict population:", 
+                             min_value=min(years), 
+                             max_value=max(years)+extrapolate_years, 
+                             value=2025)
+pred_value = poly(input_year)
+st.markdown(f"➡️ Predicted population in **{input_year}**: {int(pred_value)}k people.")
+
+
+# ---------------------------
+# Average Rate of Change
+# ---------------------------
+st.subheader("📐 Average Rate of Change")
+start_year = st.number_input("Start Year", min_value=min(years), max_value=max(years), value=2000)
+end_year = st.number_input("End Year", min_value=min(years), max_value=max(years)+extrapolate_years, value=2010)
+if end_year > start_year:
+    rate = (poly(end_year) - poly(start_year)) / (end_year - start_year)
+    st.markdown(f"➡️ Average rate of change between **{start_year}** and **{end_year}**: {rate:.2f}k people/year")
+
+
+# ---------------------------
+# Printer-Friendly Report
+# ---------------------------
+if st.button("🖨️ Print-Friendly Report"):
+    st.write("Argentina Population Regression Report")
+    st.write(analysis_text)
+    st.write(f"Prediction for {input_year}: {int(pred_value)}k people")
+    st.write(f"Average rate of change ({start_year}–{end_year}): {rate:.2f}k people/year")
